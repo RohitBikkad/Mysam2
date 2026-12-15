@@ -1,26 +1,88 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  /* Derived from MyMrSam Official Logo (MRSAMLOGO_622x250.png) */
+  --brand-cyan: #0fbae5;
+  --brand-cyan-dark: #007a9e;
+  --brand-cyan-soft: #e6f8fd;
+  --brand-orange: #f89733;
+  --brand-orange-dark: #c25e00;
+  --brand-orange-soft: #fff4e6;
+  --brand-green: #93c849;
+  --brand-green-dark: #3f6b0b;
+  --brand-green-soft: #f1f9e4;
+  --brand-charcoal: #373334;
+
+  --background: #fffdf9;
+  --foreground: #262324;
+  --card: #ffffff;
+  --card-foreground: #262324;
+  --muted: #f5f2ec;
+  --muted-foreground: #665f5b;
+  --border: #e8e2d9;
+  --ring: #007a9e;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-brand-cyan: var(--brand-cyan);
+  --color-brand-cyan-dark: var(--brand-cyan-dark);
+  --color-brand-cyan-soft: var(--brand-cyan-soft);
+  --color-brand-orange: var(--brand-orange);
+  --color-brand-orange-dark: var(--brand-orange-dark);
+  --color-brand-orange-soft: var(--brand-orange-soft);
+  --color-brand-green: var(--brand-green);
+  --color-brand-green-dark: var(--brand-green-dark);
+  --color-brand-green-soft: var(--brand-green-soft);
+  --color-brand-charcoal: var(--brand-charcoal);
+  --font-sans: var(--font-plus-jakarta), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
-
+html,
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-sans);
+  overflow-x: hidden;
+}
+
+/* Custom subtle scrollbars for phone viewport */
+.phone-scroll::-webkit-scrollbar {
+  width: 4px;
+}
+.phone-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.phone-scroll::-webkit-scrollbar-thumb {
+  background: rgba(55, 51, 52, 0.16);
+  border-radius: 9999px;
+}
+
+/* Coach-mark demo highlight ring */
+.demo-highlight {
+  box-shadow: 0 0 0 4px rgba(15, 186, 229, 0.35), 0 0 0 8px rgba(248, 151, 51, 0.25);
+  transition: box-shadow 0.25s ease;
+}
+
+/* Print styling for vendor invoices */
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #ffffff !important;
+  }
+  .print-only-area {
+    box-shadow: none !important;
+    border: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
 }
