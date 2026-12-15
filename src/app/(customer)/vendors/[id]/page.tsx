@@ -7,6 +7,7 @@ import {
   ArrowLeft,
   BadgeCheck,
   Clock,
+  Heart,
   MapPin,
   MessageSquare,
   Phone,
@@ -30,10 +31,13 @@ export default function VendorProfilePage() {
   const recordRecentlyViewedVendor = useAppStore((s) => s.recordRecentlyViewedVendor);
   const customers = useAppStore((s) => s.customers);
   const activeCustomerId = useAppStore((s) => s.activeCustomerId);
+  const wishlistVendorIds = useAppStore((s) => s.wishlistVendorIds);
+  const toggleWishlistVendor = useAppStore((s) => s.toggleWishlistVendor);
   const pushToast = useAppStore((s) => s.pushToast);
 
   const vendor: Vendor | undefined = vendors.find((v) => v.id === params.id);
   const customer = customers.find((c) => c.id === activeCustomerId) || customers[0];
+  const vendorSaved = vendor ? wishlistVendorIds.includes(vendor.id) : false;
 
   const [enquiryOpen, setEnquiryOpen] = React.useState(false);
   const [enqPet, setEnqPet] = React.useState("Simba (Golden Retriever)");
@@ -146,6 +150,25 @@ export default function VendorProfilePage() {
               )}
               <Button variant="outline" onClick={() => setEnquiryOpen(true)}>
                 <MessageSquare className="h-4 w-4" /> Enquire
+              </Button>
+              <Button
+                variant="outline"
+                onClick={() => {
+                  const added = toggleWishlistVendor(vendor.id);
+                  pushToast({
+                    title: added ? "Saved Vendor to Wishlist" : "Removed Vendor from Wishlist",
+                    description: vendor.name,
+                    tone: added ? "success" : "info",
+                  });
+                }}
+                className={vendorSaved ? "border-rose-300 bg-rose-50 text-rose-700" : ""}
+              >
+                <Heart
+                  className={`h-4 w-4 ${
+                    vendorSaved ? "fill-rose-500 text-rose-500" : "text-stone-500"
+                  }`}
+                />
+                {vendorSaved ? "Saved" : "Save"}
               </Button>
             </div>
           </div>

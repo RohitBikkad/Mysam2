@@ -43,11 +43,11 @@ const PITCH_CHAPTERS = [
   },
   {
     time: "7:00 – 8:30",
-    title: "5. Shop Single-Vendor Cart Rule → Stock Decrement → Settlements",
+    title: "5. Multi-Vendor Cart, Wishlist → Split Orders & Settlements",
     portal: "Customer → Vendor → Admin",
     href: "/shop",
     talkTrack:
-      "Add an item from Kross Paaws, then try adding a cake from Annie's Pet Bakery to demonstrate the transparent Single-Vendor Cart Rule modal. Place the order, then check Vendor → Inventory & Stock Movement Log to verify stock decremented automatically. Head to Super Admin → Payments & Settlements, settle a payout batch, and show the UTR reflected in Vendor → Practical Finance (plus a printable invoice!).",
+      "Heart an item for Wishlist, then add products from BOTH Kross Paaws and Annie's Pet Bakery into one cart. Show the grouped cart and single-payment checkout ('Pay Once'). Behind the scenes, show how each store received its own separate order & stock decrement in Vendor → Inventory & Stock Movement Log, then settle a payout in Super Admin → Finance.",
   },
   {
     time: "8:30 – 10:00",

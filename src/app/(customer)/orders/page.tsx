@@ -86,9 +86,16 @@ export default function MyOrdersPage() {
             <Card key={ord.id} className="p-4 space-y-3">
               <div className="flex items-start justify-between gap-2">
                 <div>
-                  <p className="text-[11px] font-mono font-bold text-[#007A9E]">
-                    {ord.orderCode}
-                  </p>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <p className="text-[11px] font-mono font-bold text-[#007A9E]">
+                      {ord.orderCode}
+                    </p>
+                    {ord.checkoutGroupId && (
+                      <span className="rounded-md bg-[#F5F2EC] px-1.5 py-0.5 text-[10px] font-semibold text-stone-600">
+                        Paid in {ord.checkoutGroupId}
+                      </span>
+                    )}
+                  </div>
                   <h2 className="text-sm font-bold text-[#262324]">
                     {ord.items[0]?.productName}
                     {ord.items.length > 1 ? ` + ${ord.items.length - 1} more` : ""}

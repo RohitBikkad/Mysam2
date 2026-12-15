@@ -6,6 +6,7 @@ import {
   ArrowRight,
   Bell,
   ChevronRight,
+  Heart,
   MapPin,
   Search,
   Sparkles,
@@ -34,6 +35,8 @@ export default function CustomerHomePage() {
   const customers = useAppStore((s) => s.customers);
   const activeCustomerId = useAppStore((s) => s.activeCustomerId);
   const notifications = useAppStore((s) => s.notifications);
+  const wishlistProductIds = useAppStore((s) => s.wishlistProductIds);
+  const toggleWishlistProduct = useAppStore((s) => s.toggleWishlistProduct);
   const pushToast = useAppStore((s) => s.pushToast);
 
   const [query, setQuery] = React.useState("");
@@ -412,6 +415,7 @@ export default function CustomerHomePage() {
         <div className="flex gap-3 overflow-x-auto pb-2 @lg:grid @lg:grid-cols-3 @lg:overflow-visible">
           {featuredProducts.map((prod) => {
             const firstVar = prod.variants[0];
+            const wishlisted = wishlistProductIds.includes(prod.id);
             return (
               <Link
                 key={prod.id}
@@ -421,12 +425,39 @@ export default function CustomerHomePage() {
                 <Card className="h-full p-3.5 transition hover:border-[#0FBAE5] hover:shadow-md flex flex-col justify-between">
                   <div>
                     <div
-                      className={`mb-3 flex h-24 items-center justify-between rounded-xl bg-gradient-to-br ${prod.accentGradient} px-4`}
+                      className={`relative mb-3 flex h-24 items-center justify-between rounded-xl bg-gradient-to-br ${prod.accentGradient} px-4`}
                     >
                       <PetIllustration species={prod.petType} className="h-14 w-14" />
-                      <Badge variant="outline" className="text-[10px]">
-                        {prod.brand}
-                      </Badge>
+                      <div className="flex flex-col items-end justify-between h-full py-2">
+                        <button
+                          type="button"
+                          aria-label={
+                            wishlisted
+                              ? `Remove ${prod.name} from wishlist`
+                              : `Save ${prod.name} to wishlist`
+                          }
+                          onClick={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            const added = toggleWishlistProduct(prod.id);
+                            pushToast({
+                              title: added ? "Saved to Wishlist" : "Removed from Wishlist",
+                              description: prod.name,
+                              tone: added ? "success" : "info",
+                            });
+                          }}
+                          className="flex h-7 w-7 items-center justify-center rounded-full bg-white/95 shadow-xs cursor-pointer"
+                        >
+                          <Heart
+                            className={`h-3.5 w-3.5 ${
+                              wishlisted ? "fill-rose-500 text-rose-500" : "text-stone-400"
+                            }`}
+                          />
+                        </button>
+                        <Badge variant="outline" className="text-[10px]">
+                          {prod.brand}
+                        </Badge>
+                      </div>
                     </div>
                     <p className="line-clamp-2 text-xs font-bold text-[#262324]">
                       {prod.name}

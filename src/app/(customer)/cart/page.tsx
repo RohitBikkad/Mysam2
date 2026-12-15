@@ -9,10 +9,12 @@ import {
   Minus,
   Plus,
   ShoppingBag,
+  Store,
   Tag,
   Trash2,
+  Truck,
 } from "lucide-react";
-import { useAppStore } from "@/store/useAppStore";
+import { useAppStore, type CartItem } from "@/store/useAppStore";
 import { api } from "@/lib/api";
 import { formatINR } from "@/lib/formatters";
 import { Card } from "@/components/ui/card";
@@ -31,19 +33,44 @@ export default function CartPage() {
   const removeFromCart = useAppStore((s) => s.removeFromCart);
   const pushToast = useAppStore((s) => s.pushToast);
 
-  const [deliveryMode, setDeliveryMode] = React.useState<"delivery" | "pickup">("delivery");
+  const [perVendorMode, setPerVendorMode] = React.useState<
+    Record<string, "delivery" | "pickup">
+  >({});
   const myAddresses = addresses.filter((a) => a.customerId === activeCustomerId);
-  const [addressId, setAddressId] = React.useState(myAddresses[0]?.id || addresses[0]?.id || "");
+  const [addressId, setAddressId] = React.useState(
+    myAddresses[0]?.id || addresses[0]?.id || ""
+  );
   const [couponCode, setCouponCode] = React.useState("");
   const [discount, setDiscount] = React.useState(0);
   const [appliedCode, setAppliedCode] = React.useState<string | undefined>();
   const [paymentMethod, setPaymentMethod] =
     React.useState<Order["paymentMethod"]>("UPI");
   const [placing, setPlacing] = React.useState(false);
-  const [placedOrder, setPlacedOrder] = React.useState<Order | null>(null);
+  const [placedOrders, setPlacedOrders] = React.useState<Order[]>([]);
+
+  // Group items by vendorId
+  const vendorGroups = React.useMemo(() => {
+    const map = new Map<string, { vendorId: string; vendorName: string; items: CartItem[] }>();
+    for (const item of cart) {
+      const existing = map.get(item.vendorId);
+      if (existing) {
+        existing.items.push(item);
+      } else {
+        map.set(item.vendorId, {
+          vendorId: item.vendorId,
+          vendorName: item.vendorName,
+          items: [item],
+        });
+      }
+    }
+    return Array.from(map.values());
+  }, [cart]);
 
   const subtotal = cart.reduce((acc, item) => acc + item.unitPrice * item.quantity, 0);
   const total = Math.max(0, subtotal - discount);
+  const anyDelivery = vendorGroups.some(
+    (g) => (perVendorMode[g.vendorId] || "delivery") === "delivery"
+  );
 
   const handleApplyCoupon = async () => {
     if (!couponCode.trim()) return;
@@ -63,55 +90,90 @@ export default function CartPage() {
     if (cart.length === 0) return;
     setPlacing(true);
     const chosenAddr = addresses.find((a) => a.id === addressId);
-    const addressText =
-      deliveryMode === "pickup"
-        ? `Store Pickup from ${cart[0].vendorName}`
-        : chosenAddr
-        ? `${chosenAddr.line1}, ${chosenAddr.locality}, ${chosenAddr.pincode}`
-        : "Thane West Delivery";
+    const addressText = chosenAddr
+      ? `${chosenAddr.line1}, ${chosenAddr.locality}, ${chosenAddr.pincode}`
+      : "Thane West Delivery";
 
-    const ord = await api.placeOrder({
-      deliveryMode,
+    const created = await api.placeOrder({
+      deliveryMode: "delivery",
+      perVendorDeliveryMode: perVendorMode,
       addressText,
       paymentMethod,
       couponCode: appliedCode,
       discount,
     });
     setPlacing(false);
-    if (ord) {
-      setPlacedOrder(ord);
+    if (created.length > 0) {
+      setPlacedOrders(created);
       pushToast({
-        title: `Order Placed (${ord.orderCode})`,
-        description: `Stock decremented & order sent to ${ord.vendorName}!`,
+        title:
+          created.length > 1
+            ? `Paid once! Split into ${created.length} vendor orders`
+            : `Order Placed (${created[0].orderCode})`,
+        description: `Stock decremented & sent to ${created
+          .map((o) => o.vendorName)
+          .join(", ")}`,
         tone: "success",
       });
     }
   };
 
-  if (placedOrder) {
+  if (placedOrders.length > 0) {
+    const batchTotal = placedOrders.reduce((acc, o) => acc + o.total, 0);
+    const batchId = placedOrders[0].checkoutGroupId;
     return (
       <div className="px-4 py-6 @lg:px-0">
-        <Card className="mx-auto max-w-lg p-6 text-center space-y-4 border-[#93C849]/60">
+        <Card className="mx-auto max-w-lg p-6 text-center space-y-4 border-[#93C849]/60 bg-gradient-to-b from-[#F1F9E4]/40 to-white">
           <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-[#F1F9E4] text-[#3F6B0B]">
             <CheckCircle2 className="h-8 w-8" />
           </div>
           <div>
-            <Badge variant="green">Order Confirmed</Badge>
+            <Badge variant="green">
+              Single Payment Confirmed {batchId ? `• ${batchId}` : ""}
+            </Badge>
             <h1 className="mt-2 text-xl font-extrabold text-[#262324]">
-              {placedOrder.orderCode}
+              Paid {formatINR(batchTotal)} Once
             </h1>
-            <p className="text-xs text-stone-600">
-              Fulfilled by {placedOrder.vendorName} • {formatINR(placedOrder.total)}
+            <p className="mt-1 text-xs text-stone-600">
+              {placedOrders.length > 1
+                ? `Automatically split behind the scenes into ${placedOrders.length} independent vendor orders:`
+                : `Fulfilled by ${placedOrders[0].vendorName}`}
             </p>
           </div>
+
+          <div className="space-y-2 text-left">
+            {placedOrders.map((ord) => (
+              <div
+                key={ord.id}
+                className="flex items-center justify-between gap-2 rounded-xl border border-[#E8E2D9] bg-white p-3 text-xs"
+              >
+                <div className="min-w-0">
+                  <p className="font-mono font-bold text-[#007A9E]">{ord.orderCode}</p>
+                  <p className="font-bold text-[#262324] truncate">{ord.vendorName}</p>
+                  <p className="text-[11px] text-stone-500">
+                    {ord.items.length} item(s) •{" "}
+                    {ord.deliveryMode === "pickup" ? "Store Pickup" : "Doorstep Delivery"}
+                  </p>
+                </div>
+                <span className="font-extrabold text-[#262324] shrink-0">
+                  {formatINR(ord.total)}
+                </span>
+              </div>
+            ))}
+          </div>
+
           <div className="flex flex-col gap-2 @md:flex-row">
             <Link
               href="/orders"
               className="inline-flex min-h-[44px] flex-1 items-center justify-center rounded-xl bg-[#007A9E] px-4 text-sm font-bold text-white"
             >
-              Track Order Timeline
+              Track Orders in My Orders
             </Link>
-            <Button variant="outline" className="flex-1" onClick={() => router.push("/shop")}>
+            <Button
+              variant="outline"
+              className="flex-1"
+              onClick={() => router.push("/shop")}
+            >
               Continue Shopping
             </Button>
           </div>
@@ -130,12 +192,19 @@ export default function CartPage() {
         <ArrowLeft className="h-4 w-4" /> Back to Shop
       </button>
 
-      <h1 className="text-xl font-extrabold text-[#262324]">Your Cart</h1>
+      <div className="flex items-center justify-between gap-2">
+        <h1 className="text-xl font-extrabold text-[#262324]">Your Cart</h1>
+        {vendorGroups.length > 0 && (
+          <Badge variant="cyan">
+            {vendorGroups.length} Store{vendorGroups.length > 1 ? "s" : ""} • Single Payment
+          </Badge>
+        )}
+      </div>
 
       {cart.length === 0 ? (
         <EmptyState
           title="Your pet shop cart is empty"
-          description="Browse Royal Canin, Annie's Pet Bakery cakes, shampoos, and aquarium care."
+          description="Add treats, food, toys & aquarium supplies from one or multiple vendors."
           action={
             <Link
               href="/shop"
@@ -147,93 +216,131 @@ export default function CartPage() {
         />
       ) : (
         <div className="space-y-4">
-          <div className="flex items-center justify-between rounded-xl bg-[#E6F8FD] px-3.5 py-2 text-xs font-semibold text-[#005B75]">
-            <span>Vendor: {cart[0].vendorName}</span>
-            <Badge variant="cyan">Single-Store Dispatch</Badge>
-          </div>
+          {vendorGroups.length > 1 && (
+            <div className="rounded-2xl border border-[#0FBAE5]/40 bg-[#E6F8FD]/70 px-3.5 py-2.5 text-xs text-[#005B75]">
+              You pay <strong>once</strong> at checkout. Behind the scenes, each store receives its own separate order &amp; payout split.
+            </div>
+          )}
 
-          <Card className="divide-y divide-[#E8E2D9]">
-            {cart.map((item) => (
-              <div
-                key={`${item.productId}-${item.variantId}`}
-                className="flex items-center justify-between gap-3 p-3.5"
-              >
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-bold text-[#262324]">
-                    {item.productName}
-                  </p>
-                  <p className="text-xs text-stone-500">
-                    {item.variantLabel} • {formatINR(item.unitPrice)} each
-                  </p>
-                </div>
-                <div className="flex items-center gap-2">
-                  <div className="inline-flex items-center rounded-xl border border-[#E8E2D9]">
+          {/* Grouped per vendor */}
+          {vendorGroups.map((group) => {
+            const groupSubtotal = group.items.reduce(
+              (acc, i) => acc + i.unitPrice * i.quantity,
+              0
+            );
+            const mode = perVendorMode[group.vendorId] || "delivery";
+
+            return (
+              <Card key={group.vendorId} className="overflow-hidden">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E8E2D9] bg-[#FFFDF9] px-3.5 py-2.5">
+                  <div>
+                    <p className="text-xs font-extrabold text-[#262324]">
+                      {group.vendorName}
+                    </p>
+                    <p className="text-[11px] text-stone-500">
+                      Subtotal: {formatINR(groupSubtotal)}
+                    </p>
+                  </div>
+                  <div className="inline-flex rounded-xl border border-[#E8E2D9] bg-white p-0.5 text-[11px]">
                     <button
                       type="button"
                       onClick={() =>
-                        updateCartQty(item.productId, item.variantId, -1)
+                        setPerVendorMode((prev) => ({
+                          ...prev,
+                          [group.vendorId]: "delivery",
+                        }))
                       }
-                      className="flex h-8 w-8 items-center justify-center cursor-pointer"
-                      aria-label="Decrease quantity"
+                      className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 font-semibold cursor-pointer ${
+                        mode === "delivery"
+                          ? "bg-[#007A9E] text-white"
+                          : "text-stone-600"
+                      }`}
                     >
-                      <Minus className="h-3.5 w-3.5" />
+                      <Truck className="h-3 w-3" /> Delivery
                     </button>
-                    <span className="w-6 text-center text-xs font-bold">
-                      {item.quantity}
-                    </span>
                     <button
                       type="button"
                       onClick={() =>
-                        updateCartQty(item.productId, item.variantId, 1)
+                        setPerVendorMode((prev) => ({
+                          ...prev,
+                          [group.vendorId]: "pickup",
+                        }))
                       }
-                      className="flex h-8 w-8 items-center justify-center cursor-pointer"
-                      aria-label="Increase quantity"
+                      className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 font-semibold cursor-pointer ${
+                        mode === "pickup"
+                          ? "bg-[#007A9E] text-white"
+                          : "text-stone-600"
+                      }`}
                     >
-                      <Plus className="h-3.5 w-3.5" />
+                      <Store className="h-3 w-3" /> Pickup
                     </button>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => removeFromCart(item.productId, item.variantId)}
-                    aria-label="Remove item"
-                    className="p-1.5 text-stone-400 hover:text-rose-600 cursor-pointer"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
                 </div>
-              </div>
-            ))}
-          </Card>
 
-          <Card className="p-4 space-y-3">
-            <p className="text-xs font-bold uppercase tracking-wider text-stone-500">
-              Delivery & Address
-            </p>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => setDeliveryMode("delivery")}
-                className={`min-h-[40px] rounded-xl border text-xs font-bold cursor-pointer ${
-                  deliveryMode === "delivery"
-                    ? "border-[#007A9E] bg-[#E6F8FD] text-[#005B75]"
-                    : "border-[#E8E2D9]"
-                }`}
-              >
-                Doorstep Delivery
-              </button>
-              <button
-                type="button"
-                onClick={() => setDeliveryMode("pickup")}
-                className={`min-h-[40px] rounded-xl border text-xs font-bold cursor-pointer ${
-                  deliveryMode === "pickup"
-                    ? "border-[#007A9E] bg-[#E6F8FD] text-[#005B75]"
-                    : "border-[#E8E2D9]"
-                }`}
-              >
-                Self Pickup
-              </button>
-            </div>
-            {deliveryMode === "delivery" && (
+                <div className="divide-y divide-[#E8E2D9]">
+                  {group.items.map((item) => (
+                    <div
+                      key={`${item.productId}-${item.variantId}`}
+                      className="flex items-center justify-between gap-3 p-3.5"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-bold text-[#262324]">
+                          {item.productName}
+                        </p>
+                        <p className="text-xs text-stone-500">
+                          {item.variantLabel} • {formatINR(item.unitPrice)} each
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <div className="inline-flex items-center rounded-xl border border-[#E8E2D9]">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateCartQty(item.productId, item.variantId, -1)
+                            }
+                            className="flex h-8 w-8 items-center justify-center cursor-pointer"
+                            aria-label="Decrease quantity"
+                          >
+                            <Minus className="h-3.5 w-3.5" />
+                          </button>
+                          <span className="w-6 text-center text-xs font-bold">
+                            {item.quantity}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateCartQty(item.productId, item.variantId, 1)
+                            }
+                            className="flex h-8 w-8 items-center justify-center cursor-pointer"
+                            aria-label="Increase quantity"
+                          >
+                            <Plus className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            removeFromCart(item.productId, item.variantId)
+                          }
+                          aria-label="Remove item"
+                          className="p-1.5 text-stone-400 hover:text-rose-600 cursor-pointer"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </Card>
+            );
+          })}
+
+          {/* Shared Delivery Address */}
+          {anyDelivery && (
+            <Card className="p-4 space-y-2.5">
+              <p className="text-xs font-bold uppercase tracking-wider text-stone-500">
+                Delivery Address
+              </p>
               <Select
                 aria-label="Delivery address"
                 value={addressId}
@@ -245,9 +352,10 @@ export default function CartPage() {
                   </option>
                 ))}
               </Select>
-            )}
-          </Card>
+            </Card>
+          )}
 
+          {/* Unified Single Payment Card */}
           <Card className="p-4 space-y-3">
             <div className="flex gap-2">
               <div className="relative flex-1">
@@ -266,7 +374,7 @@ export default function CartPage() {
 
             <div className="space-y-1.5 rounded-xl bg-[#F5F2EC]/60 p-3 text-xs">
               <div className="flex justify-between">
-                <span>Subtotal</span>
+                <span>Combined Subtotal ({vendorGroups.length} store{vendorGroups.length > 1 ? "s" : ""})</span>
                 <span>{formatINR(subtotal)}</span>
               </div>
               {discount > 0 && (
@@ -276,7 +384,7 @@ export default function CartPage() {
                 </div>
               )}
               <div className="flex justify-between text-base font-extrabold border-t border-[#E8E2D9] pt-2">
-                <span>Total</span>
+                <span>Pay Once Total</span>
                 <span className="text-[#007A9E]">{formatINR(total)}</span>
               </div>
             </div>
@@ -304,7 +412,9 @@ export default function CartPage() {
               disabled={placing}
               onClick={handleCheckout}
             >
-              {placing ? "Placing Order..." : `Place Order • ${formatINR(total)}`}
+              {placing
+                ? "Processing Single Payment..."
+                : `Pay Once & Place Order • ${formatINR(total)}`}
             </Button>
           </Card>
         </div>
@@ -312,4 +422,3 @@ export default function CartPage() {
     </div>
   );
 }
-

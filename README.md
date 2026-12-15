@@ -49,7 +49,7 @@ src/
 │   │   ├── services/        # Filters, sort & interactive Thane/Mumbai map placeholder toggle
 │   │   ├── vendors/[id]/    # Storefront profile, qualifications, reviews, packages, enquiry
 │   │   ├── book/            # Grooming, Vet, Health Check-up (+Vax), Photography, Aquarium, Sitting/Walking/Training
-│   │   ├── shop/ & cart/    # Pet Shop (Dogs/Cats/Birds/Fish), variants, Single-Vendor Cart Rule, checkout
+│   │   ├── shop/ & cart/    # Pet Shop (Dogs/Cats/Birds/Fish), Wishlist, Multi-Vendor Cart (Single Pay → Split Orders)
 │   │   ├── community/mating # Find a Mate (contact request form) & Post a Mate (Admin moderation)
 │   │   ├── directory/[slug] # 7 Roadmap directories (Boarding, Homestay, Pet Meals, Communicator, Adoption, Blood Donor, E-Doctor)
 │   │   └── bookings|orders|profile
@@ -92,7 +92,7 @@ src/
 | `api.listProducts()` | `GET /api/v1/products?status=approved` | Approved shop catalog with variant stock |
 | `api.validateCoupon(code, subtotal, scope)` | `POST /api/v1/coupons/validate` | Server-side discount verification |
 | `api.createBooking(input)` | `POST /api/v1/bookings` | Creates booking, CRM touchpoint & pending settlement |
-| `api.placeOrder(input)` | `POST /api/v1/orders` | Enforces single-vendor cart & decrements stock atomically |
+| `api.placeOrder(input)` | `POST /api/v1/orders/checkout` | Single customer payment split automatically into per-vendor orders & stock decrements |
 | `api.advanceOrderStatus(orderId, status)` | `PATCH /api/v1/orders/:id/status` | Advances fulfillment timeline & notifies customer |
 | `api.submitVendorOnboarding()` | `POST /api/v1/vendor/onboarding` | Submits 9-step KYC & catalog draft |
 | `api.reviewVendorApplication(...)` | `POST /api/v1/admin/vendors/:id/review` | Approves, rejects, or flags exact correction field |

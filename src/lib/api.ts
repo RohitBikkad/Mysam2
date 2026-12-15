@@ -93,7 +93,7 @@ export const api = {
     return useAppStore.getState().createBooking(input);
   },
 
-  async placeOrder(input: PlaceOrderInput): Promise<Order | null> {
+  async placeOrder(input: PlaceOrderInput): Promise<Order[]> {
     await delay(360, 580);
     return useAppStore.getState().placeOrder(input);
   },

@@ -308,6 +308,7 @@ export interface OrderItem {
 export interface Order {
   id: string;
   orderCode: string;
+  checkoutGroupId?: string;
   customerId: string;
   customerName: string;
   vendorId: string;

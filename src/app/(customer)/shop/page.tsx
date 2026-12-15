@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { Search, ShoppingBag, Star } from "lucide-react";
+import { Heart, Search, ShoppingBag, Star } from "lucide-react";
 import { useAppStore } from "@/store/useAppStore";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -15,11 +15,15 @@ const PET_TABS = [
   { id: "cat", label: "Cats" },
   { id: "bird", label: "Birds" },
   { id: "fish", label: "Fish" },
+  { id: "wishlist", label: "Saved Wishlist" },
 ] as const;
 
 export default function ShopPage() {
   const products = useAppStore((s) => s.products);
   const cart = useAppStore((s) => s.cart);
+  const wishlistProductIds = useAppStore((s) => s.wishlistProductIds);
+  const toggleWishlistProduct = useAppStore((s) => s.toggleWishlistProduct);
+  const pushToast = useAppStore((s) => s.pushToast);
 
   const [petType, setPetType] = React.useState<string>("all");
   const [brand, setBrand] = React.useState<string>("all");
@@ -28,9 +32,18 @@ export default function ShopPage() {
   const approvedProducts = products.filter((p) => p.status === "approved");
   const brands = Array.from(new Set(approvedProducts.map((p) => p.brand)));
   const cartCount = cart.reduce((acc, c) => acc + c.quantity, 0);
+  const cartVendorCount = new Set(cart.map((c) => c.vendorId)).size;
+  const savedCount = approvedProducts.filter((p) =>
+    wishlistProductIds.includes(p.id)
+  ).length;
 
   const filtered = approvedProducts.filter((p) => {
-    if (petType !== "all" && p.petType !== petType) return false;
+    if (petType === "wishlist" && !wishlistProductIds.includes(p.id)) {
+      return false;
+    }
+    if (petType !== "all" && petType !== "wishlist" && p.petType !== petType) {
+      return false;
+    }
     if (brand !== "all" && p.brand !== brand) return false;
     if (
       query.trim() &&
@@ -60,11 +73,19 @@ export default function ShopPage() {
         </Link>
       </div>
 
-      {/* Single-vendor notice banner */}
+      {/* Multi-vendor cart status banner */}
       {cart.length > 0 && (
         <div className="flex items-center justify-between gap-2 rounded-2xl border border-[#0FBAE5]/40 bg-[#E6F8FD]/70 px-3.5 py-2.5 text-xs">
           <p className="font-medium text-[#005B75]">
-            Cart locked to <strong>{cart[0].vendorName}</strong> for fast single-store dispatch.
+            {cartVendorCount > 1 ? (
+              <>
+                Shopping from <strong>{cartVendorCount} stores</strong> — pay once, split automatically per vendor.
+              </>
+            ) : (
+              <>
+                <strong>{cartCount} item(s)</strong> from <strong>{cart[0].vendorName}</strong> — add from any other store too!
+              </>
+            )}
           </p>
           <Link href="/cart" className="shrink-0 font-bold text-[#007A9E] underline">
             Checkout
@@ -84,22 +105,37 @@ export default function ShopPage() {
         />
       </div>
 
-      {/* Pet Type Tabs */}
+      {/* Pet Type & Wishlist Tabs */}
       <div className="flex gap-2 overflow-x-auto pb-1">
-        {PET_TABS.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            onClick={() => setPetType(t.id)}
-            className={`shrink-0 rounded-full px-4 py-1.5 text-xs font-bold transition cursor-pointer ${
-              petType === t.id
-                ? "bg-[#373334] text-white"
-                : "border border-[#E8E2D9] bg-white text-stone-700"
-            }`}
-          >
-            {t.label}
-          </button>
-        ))}
+        {PET_TABS.map((t) => {
+          const isWishlist = t.id === "wishlist";
+          return (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setPetType(t.id)}
+              className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-bold transition cursor-pointer ${
+                petType === t.id
+                  ? isWishlist
+                    ? "bg-rose-600 text-white"
+                    : "bg-[#373334] text-white"
+                  : "border border-[#E8E2D9] bg-white text-stone-700"
+              }`}
+            >
+              {isWishlist && (
+                <Heart
+                  className={`h-3.5 w-3.5 ${
+                    petType === t.id ? "fill-white" : "text-rose-500 fill-rose-500"
+                  }`}
+                />
+              )}
+              <span>
+                {t.label}
+                {isWishlist ? ` (${savedCount})` : ""}
+              </span>
+            </button>
+          );
+        })}
       </div>
 
       {/* Brand Pills */}
@@ -134,31 +170,70 @@ export default function ShopPage() {
       {/* Product Grid */}
       {filtered.length === 0 ? (
         <EmptyState
-          title="No products match those filters"
-          description="Clear your brand or pet-type filter to view all items."
+          title={
+            petType === "wishlist"
+              ? "Your wishlist is empty"
+              : "No products match those filters"
+          }
+          description={
+            petType === "wishlist"
+              ? "Tap the heart icon on any product to save it for later."
+              : "Clear your brand or pet-type filter to view all items."
+          }
         />
       ) : (
         <div className="grid grid-cols-2 gap-3 @lg:grid-cols-3">
           {filtered.map((p) => {
             const v = p.variants[0];
             const totalStock = p.variants.reduce((acc, x) => acc + x.stock, 0);
+            const wishlisted = wishlistProductIds.includes(p.id);
+
             return (
               <Link key={p.id} href={`/shop/${p.id}`}>
-                <Card className="h-full p-3 flex flex-col justify-between transition hover:border-[#0FBAE5] hover:shadow-md">
+                <Card className="h-full p-3 flex flex-col justify-between transition hover:border-[#0FBAE5] hover:shadow-md relative">
                   <div>
                     <div
-                      className={`mb-2.5 flex h-24 items-center justify-between rounded-xl bg-gradient-to-br ${p.accentGradient} p-3`}
+                      className={`relative mb-2.5 flex h-24 items-center justify-between rounded-xl bg-gradient-to-br ${p.accentGradient} p-3`}
                     >
                       <PetIllustration species={p.petType} className="h-12 w-12" />
-                      <div className="text-right space-y-1">
-                        <Badge variant="outline" className="text-[10px]">
-                          {p.brand}
-                        </Badge>
-                        {totalStock <= 4 && (
-                          <p className="text-[10px] font-bold text-rose-600">
-                            Only {totalStock} left
-                          </p>
-                        )}
+                      <div className="flex flex-col items-end justify-between h-full">
+                        <button
+                          type="button"
+                          aria-label={
+                            wishlisted
+                              ? `Remove ${p.name} from wishlist`
+                              : `Save ${p.name} to wishlist`
+                          }
+                          onClick={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            const added = toggleWishlistProduct(p.id);
+                            pushToast({
+                              title: added ? "Saved to Wishlist" : "Removed from Wishlist",
+                              description: p.name,
+                              tone: added ? "success" : "info",
+                            });
+                          }}
+                          className="flex h-8 w-8 items-center justify-center rounded-full bg-white/95 shadow-xs hover:scale-105 transition cursor-pointer"
+                        >
+                          <Heart
+                            className={`h-4 w-4 ${
+                              wishlisted
+                                ? "fill-rose-500 text-rose-500"
+                                : "text-stone-400"
+                            }`}
+                          />
+                        </button>
+                        <div className="text-right space-y-0.5">
+                          <Badge variant="outline" className="text-[10px]">
+                            {p.brand}
+                          </Badge>
+                          {totalStock <= 4 && (
+                            <p className="text-[10px] font-bold text-rose-600">
+                              Only {totalStock} left
+                            </p>
+                          )}
+                        </div>
                       </div>
                     </div>
                     <p className="text-[10px] font-semibold uppercase tracking-wider text-[#007A9E]">
@@ -192,4 +267,3 @@ export default function ShopPage() {
     </div>
   );
 }
-

@@ -96,6 +96,7 @@ export interface CreateBookingInput {
 
 export interface PlaceOrderInput {
   deliveryMode: "delivery" | "pickup";
+  perVendorDeliveryMode?: Record<string, "delivery" | "pickup">;
   addressText: string;
   paymentMethod: Order["paymentMethod"];
   couponCode?: string;
@@ -131,6 +132,8 @@ export interface AppState {
   bookings: Booking[];
   orders: Order[];
   cart: CartItem[];
+  wishlistProductIds: string[];
+  wishlistVendorIds: string[];
   matingListings: MatingListing[];
   matingRequests: MatingContactRequest[];
   roadmapItems: RoadmapDirectoryItem[];
@@ -173,13 +176,15 @@ export interface AppState {
   updateBookingStatus: (bookingId: string, status: BookingStatus, actorRole?: PortalRole) => void;
   submitBookingReview: (bookingId: string, rating: number, comment: string) => void;
 
-  // Cart & Shop Orders
-  addToCart: (item: CartItem) => { ok: true } | { ok: false; conflictVendorName: string };
+  // Cart, Wishlist & Shop Orders
+  addToCart: (item: CartItem) => { ok: true };
   replaceCartWithItem: (item: CartItem) => void;
   updateCartQty: (productId: string, variantId: string, delta: number) => void;
   removeFromCart: (productId: string, variantId: string) => void;
   clearCart: () => void;
-  placeOrder: (input: PlaceOrderInput) => Order | null;
+  toggleWishlistProduct: (productId: string) => boolean;
+  toggleWishlistVendor: (vendorId: string) => boolean;
+  placeOrder: (input: PlaceOrderInput) => Order[];
   advanceOrderStatus: (orderId: string, status: OrderStatus) => void;
   submitOrderReview: (orderId: string, rating: number, comment: string) => void;
 
@@ -304,6 +309,8 @@ function createInitialData() {
     bookings: INITIAL_BOOKINGS,
     orders: INITIAL_ORDERS,
     cart: [] as CartItem[],
+    wishlistProductIds: ["prod-6", "prod-1"],
+    wishlistVendorIds: ["v-kross-paaws"],
     matingListings: INITIAL_MATING_LISTINGS,
     matingRequests: [] as MatingContactRequest[],
     roadmapItems: ROADMAP_DIRECTORY_ITEMS,
@@ -654,9 +661,6 @@ export const useAppStore = create<AppState>()(
 
       addToCart: (item) => {
         const state = get();
-        if (state.cart.length > 0 && state.cart[0].vendorId !== item.vendorId) {
-          return { ok: false, conflictVendorName: state.cart[0].vendorName };
-        }
         const existingIdx = state.cart.findIndex(
           (c) => c.productId === item.productId && c.variantId === item.variantId
         );
@@ -672,6 +676,28 @@ export const useAppStore = create<AppState>()(
       },
 
       replaceCartWithItem: (item) => set({ cart: [item] }),
+
+      toggleWishlistProduct: (productId) => {
+        const list = get().wishlistProductIds || [];
+        const exists = list.includes(productId);
+        set({
+          wishlistProductIds: exists
+            ? list.filter((id) => id !== productId)
+            : [productId, ...list],
+        });
+        return !exists;
+      },
+
+      toggleWishlistVendor: (vendorId) => {
+        const list = get().wishlistVendorIds || [];
+        const exists = list.includes(vendorId);
+        set({
+          wishlistVendorIds: exists
+            ? list.filter((id) => id !== vendorId)
+            : [vendorId, ...list],
+        });
+        return !exists;
+      },
 
       updateCartQty: (productId, variantId, delta) =>
         set((s) => ({
@@ -695,144 +721,214 @@ export const useAppStore = create<AppState>()(
 
       placeOrder: (input) => {
         const state = get();
-        if (state.cart.length === 0) return null;
+        if (state.cart.length === 0) return [];
 
         const customer =
           state.customers.find((c) => c.id === state.activeCustomerId) || state.customers[0];
-        const vendorId = state.cart[0].vendorId;
-        const vendorName = state.cart[0].vendorName;
-        const vendor = state.vendors.find((v) => v.id === vendorId);
-        const subtotal = state.cart.reduce((acc, i) => acc + i.unitPrice * i.quantity, 0);
-        const total = Math.max(0, subtotal - input.discount);
-        const commPct = vendor?.commissionPct ?? 10;
-        const commissionAmount = Math.round((total * commPct) / 100);
-        const netVendorAmount = total - commissionAmount;
-        const orderCode = `MRS-ORD-${Math.floor(9100 + Math.random() * 899)}`;
 
-        const newOrder: Order = {
-          id: `ord-${Date.now()}`,
-          orderCode,
-          customerId: customer.id,
-          customerName: customer.name,
-          vendorId,
-          vendorName,
-          items: state.cart.map((c) => ({
-            productId: c.productId,
-            productName: c.productName,
-            variantId: c.variantId,
-            variantLabel: c.variantLabel,
-            quantity: c.quantity,
-            unitPrice: c.unitPrice,
-          })),
-          deliveryMode: input.deliveryMode,
-          addressText: input.addressText,
-          status: "placed",
-          paymentMethod: input.paymentMethod,
-          paymentStatus: input.paymentMethod === "Cash on Delivery" ? "pending" : "paid",
-          subtotal,
-          discount: input.discount,
-          couponCode: input.couponCode,
-          total,
-          commissionAmount,
-          netVendorAmount,
-          timeline: [
-            {
-              status: "Order Placed",
-              timestamp: "Just now",
-              note: `Confirmed via ${input.paymentMethod}`,
-            },
-          ],
-          createdAt: nowIso(),
-        };
+        // Group cart items by vendorId so the customer pays once while each vendor receives an independent order
+        const grouped = new Map<string, CartItem[]>();
+        for (const item of state.cart) {
+          const list = grouped.get(item.vendorId) || [];
+          list.push(item);
+          grouped.set(item.vendorId, list);
+        }
 
-        // Decrement stock & record stock movement
+        const vendorGroups = Array.from(grouped.entries());
+        const cartSubtotal = state.cart.reduce(
+          (acc, i) => acc + i.unitPrice * i.quantity,
+          0
+        );
+        const totalDiscount = Math.min(cartSubtotal, Math.max(0, input.discount));
+        const checkoutGroupId = `MRS-PAY-${Math.floor(1000 + Math.random() * 8999)}`;
+        const baseOrderNum = Math.floor(9100 + Math.random() * 850);
+        const now = Date.now();
+        const ts = nowIso();
+
+        let remainingDiscount = totalDiscount;
+        const createdOrders: Order[] = [];
         const newMovements: StockMovement[] = [];
-        const updatedProducts = state.products.map((p) => {
-          const matchingItems = state.cart.filter((c) => c.productId === p.id);
-          if (matchingItems.length === 0) return p;
-          return {
-            ...p,
-            variants: p.variants.map((v) => {
-              const item = matchingItems.find((m) => m.variantId === v.id);
-              if (!item) return v;
-              newMovements.push({
-                id: `sm-${Date.now()}-${v.id}`,
-                vendorId,
-                productId: p.id,
-                productName: p.name,
-                variantLabel: v.label,
-                delta: -item.quantity,
-                reason: "order",
-                referenceId: orderCode,
-                timestamp: nowIso(),
-              });
-              return { ...v, stock: Math.max(0, v.stock - item.quantity) };
-            }),
+        let updatedProducts = state.products;
+        let updatedSettlements = state.settlements;
+        const vendorNotifs: AppNotification[] = [];
+        const newAuditLogs: AuditLogEntry[] = [];
+
+        vendorGroups.forEach(([vendorId, items], idx) => {
+          const vendorName = items[0].vendorName;
+          const vendor = state.vendors.find((v) => v.id === vendorId);
+          const subtotal = items.reduce((acc, i) => acc + i.unitPrice * i.quantity, 0);
+          const groupDiscount =
+            idx === vendorGroups.length - 1
+              ? remainingDiscount
+              : cartSubtotal > 0
+              ? Math.min(remainingDiscount, Math.round((totalDiscount * subtotal) / cartSubtotal))
+              : 0;
+          remainingDiscount = Math.max(0, remainingDiscount - groupDiscount);
+
+          const total = Math.max(0, subtotal - groupDiscount);
+          const commPct = vendor?.commissionPct ?? 10;
+          const commissionAmount = Math.round((total * commPct) / 100);
+          const netVendorAmount = total - commissionAmount;
+          const orderCode = `MRS-ORD-${baseOrderNum + idx}`;
+          const deliveryMode =
+            input.perVendorDeliveryMode?.[vendorId] || input.deliveryMode;
+          const addressText =
+            deliveryMode === "pickup"
+              ? `Store Pickup from ${vendorName}`
+              : input.addressText;
+
+          const ord: Order = {
+            id: `ord-${now}-${idx}`,
+            orderCode,
+            checkoutGroupId,
+            customerId: customer.id,
+            customerName: customer.name,
+            vendorId,
+            vendorName,
+            items: items.map((c) => ({
+              productId: c.productId,
+              productName: c.productName,
+              variantId: c.variantId,
+              variantLabel: c.variantLabel,
+              quantity: c.quantity,
+              unitPrice: c.unitPrice,
+            })),
+            deliveryMode,
+            addressText,
+            status: "placed",
+            paymentMethod: input.paymentMethod,
+            paymentStatus: input.paymentMethod === "Cash on Delivery" ? "pending" : "paid",
+            subtotal,
+            discount: groupDiscount,
+            couponCode: groupDiscount > 0 ? input.couponCode : undefined,
+            total,
+            commissionAmount,
+            netVendorAmount,
+            timeline: [
+              {
+                status: "Order Placed",
+                timestamp: "Just now",
+                note: `Confirmed via ${input.paymentMethod} (${checkoutGroupId})`,
+              },
+            ],
+            createdAt: ts,
           };
+          createdOrders.push(ord);
+
+          // Decrement stock & record stock movement strictly for this vendor's items
+          updatedProducts = updatedProducts.map((p) => {
+            if (p.vendorId !== vendorId) return p;
+            const matchingItems = items.filter((c) => c.productId === p.id);
+            if (matchingItems.length === 0) return p;
+            return {
+              ...p,
+              variants: p.variants.map((v) => {
+                const item = matchingItems.find((m) => m.variantId === v.id);
+                if (!item) return v;
+                newMovements.push({
+                  id: `sm-${now}-${idx}-${v.id}`,
+                  vendorId,
+                  productId: p.id,
+                  productName: p.name,
+                  variantLabel: v.label,
+                  delta: -item.quantity,
+                  reason: "order",
+                  referenceId: orderCode,
+                  timestamp: ts,
+                });
+                return { ...v, stock: Math.max(0, v.stock - item.quantity) };
+              }),
+            };
+          });
+
+          // Update or add pending settlement per vendor
+          const existingPending = updatedSettlements.find(
+            (st) => st.vendorId === vendorId && st.status === "pending"
+          );
+          updatedSettlements = existingPending
+            ? updatedSettlements.map((st) =>
+                st.id === existingPending.id
+                  ? {
+                      ...st,
+                      grossAmount: st.grossAmount + total,
+                      commissionAmount: st.commissionAmount + commissionAmount,
+                      netPayout: st.netPayout + netVendorAmount,
+                    }
+                  : st
+              )
+            : [
+                {
+                  id: `set-${now}-${idx}`,
+                  vendorId,
+                  vendorName,
+                  periodLabel: "11 Dec – 20 Dec 2026",
+                  grossAmount: total,
+                  commissionAmount,
+                  netPayout: netVendorAmount,
+                  status: "pending" as const,
+                },
+                ...updatedSettlements,
+              ];
+
+          vendorNotifs.push({
+            id: `notif-${now}-ord-${idx}`,
+            audience: "vendor",
+            title: `New Shop Order ${orderCode}`,
+            body: `${customer.name} ordered ${ord.items.length} item(s) worth ₹${total}.`,
+            timestamp: ts,
+            read: false,
+            link: "/vendor/catalog",
+          });
+
+          newAuditLogs.push({
+            id: `aud-${now}-${idx}`,
+            actorName: customer.name,
+            actorRole: "customer",
+            action: "ORDER_PLACED",
+            target: `${orderCode} (${vendorName})`,
+            details: `Order ₹${total} from batch ${checkoutGroupId}; inventory decremented.`,
+            timestamp: ts,
+          });
         });
 
-        // Update pending settlement
-        const existingPending = state.settlements.find(
-          (st) => st.vendorId === vendorId && st.status === "pending"
-        );
-        const updatedSettlements = existingPending
-          ? state.settlements.map((st) =>
-              st.id === existingPending.id
-                ? {
-                    ...st,
-                    grossAmount: st.grossAmount + total,
-                    commissionAmount: st.commissionAmount + commissionAmount,
-                    netPayout: st.netPayout + netVendorAmount,
-                  }
-                : st
-            )
-          : [
-              {
-                id: `set-${Date.now()}`,
-                vendorId,
-                vendorName,
-                periodLabel: "11 Dec – 20 Dec 2026",
-                grossAmount: total,
-                commissionAmount,
-                netPayout: netVendorAmount,
-                status: "pending" as const,
-              },
-              ...state.settlements,
-            ];
+        const updatedCoupons =
+          totalDiscount > 0 && input.couponCode
+            ? state.coupons.map((cp) =>
+                cp.code.toUpperCase() === input.couponCode?.toUpperCase()
+                  ? { ...cp, usageCount: cp.usageCount + 1 }
+                  : cp
+              )
+            : state.coupons;
+
+        const grandPaid = createdOrders.reduce((acc, o) => acc + o.total, 0);
 
         set({
-          orders: [newOrder, ...state.orders],
+          orders: [...createdOrders, ...state.orders],
           products: updatedProducts,
           stockMovements: [...newMovements, ...state.stockMovements],
           settlements: updatedSettlements,
+          coupons: updatedCoupons,
           cart: [],
           notifications: [
             {
-              id: `notif-${Date.now()}-ord`,
-              audience: "vendor",
-              title: `New Shop Order ${orderCode}`,
-              body: `${customer.name} ordered ${newOrder.items.length} item(s) worth ₹${total}.`,
-              timestamp: nowIso(),
+              id: `notif-${now}-cust-ord`,
+              audience: "customer",
+              title:
+                createdOrders.length > 1
+                  ? `${createdOrders.length} Store Orders Confirmed (${checkoutGroupId})`
+                  : `Order Confirmed: ${createdOrders[0].orderCode}`,
+              body: `Paid ₹${grandPaid} once via ${input.paymentMethod}. Track individual deliveries in My Orders.`,
+              timestamp: ts,
               read: false,
-              link: "/vendor/catalog",
+              link: "/orders",
             },
+            ...vendorNotifs,
             ...state.notifications,
           ],
-          auditLogs: [
-            {
-              id: `aud-${Date.now()}`,
-              actorName: customer.name,
-              actorRole: "customer",
-              action: "ORDER_PLACED",
-              target: `${orderCode} (${vendorName})`,
-              details: `Order total ₹${total}; inventory decremented.`,
-              timestamp: nowIso(),
-            },
-            ...state.auditLogs,
-          ],
+          auditLogs: [...newAuditLogs, ...state.auditLogs],
         });
 
-        return newOrder;
+        return createdOrders;
       },
 
       advanceOrderStatus: (orderId, status) => {
@@ -1560,6 +1656,17 @@ export const useAppStore = create<AppState>()(
     {
       name: "mymrsam-demo-v1",
       storage: createJSONStorage(() => localStorage),
+      merge: (persistedState, currentState) => {
+        const persisted = (persistedState || {}) as Partial<AppState>;
+        return {
+          ...currentState,
+          ...persisted,
+          wishlistProductIds:
+            persisted.wishlistProductIds ?? currentState.wishlistProductIds,
+          wishlistVendorIds:
+            persisted.wishlistVendorIds ?? currentState.wishlistVendorIds,
+        };
+      },
       partialize: (state) => {
         // Persist everything except transient modals/toasts
         return Object.fromEntries(

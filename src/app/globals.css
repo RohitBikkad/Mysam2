@@ -57,9 +57,11 @@ body {
 .phone-scroll::-webkit-scrollbar {
   width: 4px;
 }
+
 .phone-scroll::-webkit-scrollbar-track {
   background: transparent;
 }
+
 .phone-scroll::-webkit-scrollbar-thumb {
   background: rgba(55, 51, 52, 0.16);
   border-radius: 9999px;
@@ -76,9 +78,11 @@ body {
   .no-print {
     display: none !important;
   }
+
   body {
     background: #ffffff !important;
   }
+
   .print-only-area {
     box-shadow: none !important;
     border: none !important;

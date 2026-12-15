@@ -201,8 +201,8 @@ export const HELP_FAQS = [
     a: "We actively serve Thane West, Ghodbunder Road, Powai, Andheri, Bandra, Dadar, and Vashi (Navi Mumbai) with verified home-visit specialists and local studios.",
   },
   {
-    q: "Why can I only add products from one vendor at a time in the Shop cart?",
-    a: "Each vendor dispatches directly from their store or pharmacy (e.g., fresh cakes from Annie's Pet Bakery or shampoos from Kross Paaws) to keep delivery fast and transparent. You can switch vendors cleanly anytime.",
+    q: "Can I shop from multiple vendors in one cart and pay once?",
+    a: "Yes! You can add items from Kross Paaws, Annie's Pet Bakery, and Mumbai Bark & Bowl into the same cart and pay once at checkout. Behind the scenes, MyMrSam automatically splits your checkout into separate vendor orders so each partner fulfills & ships smoothly.",
   },
   {
     q: "How does Pet Mating contact work safely?",

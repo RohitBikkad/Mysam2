@@ -62,13 +62,13 @@ const DEMO_STEPS: DemoStep[] = [
       "You can also record walk-in manual bookings or switch to Customer CRM in the sidebar.",
   },
   {
-    title: "6. Shop Order & Single-Vendor Cart Rule",
+    title: "6. Multi-Vendor Cart, Wishlist & Split Orders",
     portalLabel: "Customer App",
     route: "/shop",
     description:
-      "Customers filter by Dogs, Cats, Birds, Fish and experience the transparent Single-Vendor Cart Rule. Placing an order automatically decrements Vendor stock.",
+      "Save items to Wishlist or add products from multiple vendors (e.g. Kross Paaws + Annie's Pet Bakery). Pay once at checkout while MyMrSam splits orders & stock per vendor behind the scenes.",
     highlightTip:
-      "Add from Kross Paaws, then try adding an Annie's Pet Bakery item to see the guard prompt.",
+      "Add from Kross Paaws and Annie's Pet Bakery, pay once in Cart, and check both vendors' Orders Queues.",
   },
   {
     title: "7. Practical Finance, Invoices & Settlements",

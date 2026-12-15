@@ -5,16 +5,19 @@ import Link from "next/link";
 import {
   Bell,
   ChevronDown,
+  Heart,
   HelpCircle,
   LogIn,
   MapPin,
   PawPrint,
   Plus,
+  ShoppingBag,
+  Trash2,
 } from "lucide-react";
 import { useAppStore } from "@/store/useAppStore";
 import { LOCALITIES } from "@/mock/locations";
 import { HELP_FAQS } from "@/mock/governance";
-import { formatDateTime } from "@/lib/formatters";
+import { formatDateTime, formatINR } from "@/lib/formatters";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -33,6 +36,13 @@ export default function CustomerProfilePage() {
   const addAddress = useAppStore((s) => s.addAddress);
   const notifications = useAppStore((s) => s.notifications);
   const markAllNotificationsRead = useAppStore((s) => s.markAllNotificationsRead);
+  const products = useAppStore((s) => s.products);
+  const vendors = useAppStore((s) => s.vendors);
+  const wishlistProductIds = useAppStore((s) => s.wishlistProductIds);
+  const wishlistVendorIds = useAppStore((s) => s.wishlistVendorIds);
+  const toggleWishlistProduct = useAppStore((s) => s.toggleWishlistProduct);
+  const toggleWishlistVendor = useAppStore((s) => s.toggleWishlistVendor);
+  const addToCart = useAppStore((s) => s.addToCart);
   const openComingSoon = useAppStore((s) => s.openComingSoon);
   const pushToast = useAppStore((s) => s.pushToast);
 
@@ -42,6 +52,8 @@ export default function CustomerProfilePage() {
   const myNotifications = notifications.filter(
     (n) => n.audience === "customer" || n.audience === "all"
   );
+  const savedProducts = products.filter((p) => wishlistProductIds.includes(p.id));
+  const savedVendors = vendors.filter((v) => wishlistVendorIds.includes(v.id));
 
   const [petModalOpen, setPetModalOpen] = React.useState(false);
   const [petName, setPetName] = React.useState("");
@@ -124,6 +136,129 @@ export default function CustomerProfilePage() {
             </Card>
           ))}
         </div>
+      </section>
+
+      {/* My Wishlist */}
+      <section className="space-y-2.5">
+        <div className="flex items-center justify-between">
+          <h2 className="text-sm font-bold text-[#262324] flex items-center gap-1.5">
+            <Heart className="h-4 w-4 fill-rose-500 text-rose-500" /> My Wishlist (
+            {savedProducts.length + savedVendors.length})
+          </h2>
+          <Link href="/shop" className="text-xs font-bold text-[#007A9E]">
+            Browse Shop →
+          </Link>
+        </div>
+
+        {savedProducts.length === 0 && savedVendors.length === 0 ? (
+          <Card className="p-4 text-xs text-stone-500">
+            No saved items yet. Tap the heart icon on any Shop product or Vendor profile!
+          </Card>
+        ) : (
+          <div className="space-y-2">
+            {savedProducts.map((p) => {
+              const firstVar = p.variants[0];
+              return (
+                <Card
+                  key={p.id}
+                  className="p-3 flex flex-wrap items-center justify-between gap-2 text-xs"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                    <PetIllustration species={p.petType} className="h-10 w-10" />
+                    <div className="min-w-0">
+                      <Link
+                        href={`/shop/${p.id}`}
+                        className="block truncate font-bold text-[#262324] hover:text-[#007A9E]"
+                      >
+                        {p.name}
+                      </Link>
+                      <p className="text-[11px] text-stone-500">
+                        {p.vendorName} • {formatINR(firstVar?.sellingPrice || 0)}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <Button
+                      size="sm"
+                      disabled={!firstVar || firstVar.stock <= 0}
+                      onClick={() => {
+                        if (!firstVar) return;
+                        addToCart({
+                          productId: p.id,
+                          productName: p.name,
+                          vendorId: p.vendorId,
+                          vendorName: p.vendorName,
+                          variantId: firstVar.id,
+                          variantLabel: firstVar.label,
+                          unitPrice: firstVar.sellingPrice,
+                          mrp: firstVar.mrp,
+                          quantity: 1,
+                          deliveryAvailable: p.deliveryAvailable,
+                          pickupAvailable: p.pickupAvailable,
+                        });
+                        pushToast({
+                          title: "Moved to cart",
+                          description: `${p.name} added to your multi-vendor cart.`,
+                          tone: "success",
+                        });
+                      }}
+                    >
+                      <ShoppingBag className="h-3.5 w-3.5" /> Add to Cart
+                    </Button>
+                    <button
+                      type="button"
+                      aria-label={`Remove ${p.name} from wishlist`}
+                      onClick={() => toggleWishlistProduct(p.id)}
+                      className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#E8E2D9] text-stone-400 hover:text-rose-600 cursor-pointer"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </Card>
+              );
+            })}
+
+            {savedVendors.map((v) => (
+              <Card
+                key={v.id}
+                className="p-3 flex items-center justify-between gap-2 text-xs"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#FFF4E6] text-lg">
+                    {v.badgeEmoji}
+                  </span>
+                  <div className="min-w-0">
+                    <Link
+                      href={`/vendors/${v.id}`}
+                      className="block truncate font-bold text-[#262324] hover:text-[#007A9E]"
+                    >
+                      {v.name}
+                    </Link>
+                    <p className="text-[11px] text-stone-500">
+                      Saved Partner • {v.locality}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <Link
+                    href={`/vendors/${v.id}`}
+                    className="rounded-xl border border-[#E8E2D9] px-3 py-1.5 font-semibold text-[#007A9E]"
+                  >
+                    Visit
+                  </Link>
+                  <button
+                    type="button"
+                    aria-label={`Remove ${v.name} from wishlist`}
+                    onClick={() => toggleWishlistVendor(v.id)}
+                    className="flex h-8 w-8 items-center justify-center rounded-xl border border-[#E8E2D9] text-stone-400 hover:text-rose-600 cursor-pointer"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </Card>
+            ))}
+          </div>
+        )}
       </section>
 
       {/* Saved Addresses */}
